@@ -1,0 +1,21 @@
+ideas = {
+	country = {
+		ais_automated_honours_office = {
+			picture = generic_army_war_college
+			allowed = { always = yes }
+			removal_cost = -1
+			modifier = {
+				automatic_grant_medal_chance = 0.75
+				grant_medal_cost_factor = -0.50
+			}
+		}
+
+		ais_railway_project_burden = {
+			picture = generic_railroads
+			allowed = { always = yes }
+			removal_cost = -1
+			# Legacy save compatibility only. Railway work now consumes real construction
+			# capacity through ais_railway_engineering_project instead of an economic penalty.
+		}
+	}
+}

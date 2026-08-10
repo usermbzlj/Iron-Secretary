@@ -1,0 +1,769 @@
+# Iron Secretary scripted effects
+# Prefix ownership: ais_
+
+ais_prepare_trade_thresholds = {
+	set_temp_variable = { ais_trade_buffer = 8 }
+	if = {
+		limit = { has_country_flag = ais_trade_buffer_conservative }
+		set_temp_variable = { ais_trade_buffer = 0 }
+	}
+	else_if = {
+		limit = { has_country_flag = ais_trade_buffer_reserve }
+		set_temp_variable = { ais_trade_buffer = 16 }
+	}
+	set_temp_variable = { ais_trade_release = ais_trade_buffer }
+	add_to_temp_variable = { ais_trade_release = 8 }
+}
+
+ais_clear_steel_imports = {
+	for_each_scope_loop = {
+		array = ais_managed_steel_exporters
+		set_temp_variable = { ROOT.ais_cleanup_exporter = THIS }
+		ROOT = {
+			meta_effect = {
+				text = { create_import = { resource = steel amount = 0 exporter = [EXPORTER] } }
+				EXPORTER = "[?ais_cleanup_exporter.GetTag]"
+			}
+		}
+	}
+	clear_array = ais_managed_steel_exporters
+	set_variable = { ais_managed_steel_amount = 0 }
+}
+
+ais_clear_aluminium_imports = {
+	for_each_scope_loop = {
+		array = ais_managed_aluminium_exporters
+		set_temp_variable = { ROOT.ais_cleanup_exporter = THIS }
+		ROOT = {
+			meta_effect = {
+				text = { create_import = { resource = aluminium amount = 0 exporter = [EXPORTER] } }
+				EXPORTER = "[?ais_cleanup_exporter.GetTag]"
+			}
+		}
+	}
+	clear_array = ais_managed_aluminium_exporters
+	set_variable = { ais_managed_aluminium_amount = 0 }
+}
+
+ais_clear_tungsten_imports = {
+	for_each_scope_loop = {
+		array = ais_managed_tungsten_exporters
+		set_temp_variable = { ROOT.ais_cleanup_exporter = THIS }
+		ROOT = {
+			meta_effect = {
+				text = { create_import = { resource = tungsten amount = 0 exporter = [EXPORTER] } }
+				EXPORTER = "[?ais_cleanup_exporter.GetTag]"
+			}
+		}
+	}
+	clear_array = ais_managed_tungsten_exporters
+	set_variable = { ais_managed_tungsten_amount = 0 }
+}
+
+ais_clear_chromium_imports = {
+	for_each_scope_loop = {
+		array = ais_managed_chromium_exporters
+		set_temp_variable = { ROOT.ais_cleanup_exporter = THIS }
+		ROOT = {
+			meta_effect = {
+				text = { create_import = { resource = chromium amount = 0 exporter = [EXPORTER] } }
+				EXPORTER = "[?ais_cleanup_exporter.GetTag]"
+			}
+		}
+	}
+	clear_array = ais_managed_chromium_exporters
+	set_variable = { ais_managed_chromium_amount = 0 }
+}
+
+ais_clear_rubber_imports = {
+	for_each_scope_loop = {
+		array = ais_managed_rubber_exporters
+		set_temp_variable = { ROOT.ais_cleanup_exporter = THIS }
+		ROOT = {
+			meta_effect = {
+				text = { create_import = { resource = rubber amount = 0 exporter = [EXPORTER] } }
+				EXPORTER = "[?ais_cleanup_exporter.GetTag]"
+			}
+		}
+	}
+	clear_array = ais_managed_rubber_exporters
+	set_variable = { ais_managed_rubber_amount = 0 }
+}
+
+ais_clear_oil_imports = {
+	for_each_scope_loop = {
+		array = ais_managed_oil_exporters
+		set_temp_variable = { ROOT.ais_cleanup_exporter = THIS }
+		ROOT = {
+			meta_effect = {
+				text = { create_import = { resource = oil amount = 0 exporter = [EXPORTER] } }
+				EXPORTER = "[?ais_cleanup_exporter.GetTag]"
+			}
+		}
+	}
+	clear_array = ais_managed_oil_exporters
+	set_variable = { ais_managed_oil_amount = 0 }
+}
+
+ais_clear_all_managed_imports = {
+	ais_clear_steel_imports = yes
+	ais_clear_aluminium_imports = yes
+	ais_clear_tungsten_imports = yes
+	ais_clear_chromium_imports = yes
+	ais_clear_rubber_imports = yes
+	ais_clear_oil_imports = yes
+}
+
+ais_manage_steel = {
+	if = {
+		limit = {
+			OR = {
+				check_variable = { resource@steel < ais_trade_buffer }
+				AND = {
+					check_variable = { ais_managed_steel_amount > 0 }
+					check_variable = { resource@steel > ais_trade_release }
+				}
+			}
+		}
+		set_temp_variable = { ais_import_needed = ais_trade_buffer }
+		subtract_from_temp_variable = { ais_import_needed = resource@steel }
+		add_to_temp_variable = { ais_import_needed = ais_managed_steel_amount }
+		clamp_temp_variable = { var = ais_import_needed min = 0 max = 64 }
+		set_temp_variable = { ais_import_remainder = ais_import_needed }
+		modulo_temp_variable = { ais_import_remainder = 8 }
+		if = {
+			limit = { check_variable = { ais_import_remainder > 0 } }
+			subtract_from_temp_variable = { ais_import_needed = ais_import_remainder }
+			add_to_temp_variable = { ais_import_needed = 8 }
+		}
+		ais_clear_steel_imports = yes
+		if = {
+			limit = { check_variable = { ais_import_needed > 0 } }
+			get_sorted_scored_countries_temp = {
+				scorer = ais_best_steel_exporter
+				array = ais_trade_tags
+				scores = ais_trade_scores
+			}
+			set_temp_variable = { ais_trade_break = 0 }
+			for_each_loop = {
+				array = ais_trade_tags
+				value = ais_trader
+				break = ais_trade_break
+				if = {
+					limit = { check_variable = { ais_import_needed < 1 } }
+					set_temp_variable = { ais_trade_break = 1 }
+				}
+				else = {
+					set_temp_variable = { ais_export_max = 0 }
+					var:ais_trader = { add_to_temp_variable = { ais_export_max = resource_exported@steel } }
+					set_temp_variable = { ais_trade_amount = ais_export_max }
+					if = {
+						limit = { check_variable = { ais_import_needed < ais_trade_amount } }
+						set_temp_variable = { ais_trade_amount = ais_import_needed }
+					}
+					set_temp_variable = { ais_trade_remainder = ais_trade_amount }
+					modulo_temp_variable = { ais_trade_remainder = 8 }
+					subtract_from_temp_variable = { ais_trade_amount = ais_trade_remainder }
+					if = {
+						limit = { check_variable = { ais_trade_amount > 0 } }
+						meta_effect = {
+							text = { create_import = { resource = steel amount = [AMOUNT] exporter = [EXPORTER] } }
+							AMOUNT = "[?ais_trade_amount]"
+							EXPORTER = "[?ais_trader.GetTag]"
+						}
+						add_to_array = { array = ais_managed_steel_exporters value = var:ais_trader }
+						add_to_variable = { ais_managed_steel_amount = ais_trade_amount }
+						subtract_from_temp_variable = { ais_import_needed = ais_trade_amount }
+						set_country_flag = ais_cycle_trade_changed
+					}
+				}
+			}
+		}
+	}
+}
+
+ais_manage_aluminium = {
+	if = {
+		limit = {
+			OR = {
+				check_variable = { resource@aluminium < ais_trade_buffer }
+				AND = {
+					check_variable = { ais_managed_aluminium_amount > 0 }
+					check_variable = { resource@aluminium > ais_trade_release }
+				}
+			}
+		}
+		set_temp_variable = { ais_import_needed = ais_trade_buffer }
+		subtract_from_temp_variable = { ais_import_needed = resource@aluminium }
+		add_to_temp_variable = { ais_import_needed = ais_managed_aluminium_amount }
+		clamp_temp_variable = { var = ais_import_needed min = 0 max = 64 }
+		set_temp_variable = { ais_import_remainder = ais_import_needed }
+		modulo_temp_variable = { ais_import_remainder = 8 }
+		if = {
+			limit = { check_variable = { ais_import_remainder > 0 } }
+			subtract_from_temp_variable = { ais_import_needed = ais_import_remainder }
+			add_to_temp_variable = { ais_import_needed = 8 }
+		}
+		ais_clear_aluminium_imports = yes
+		if = {
+			limit = { check_variable = { ais_import_needed > 0 } }
+			get_sorted_scored_countries_temp = {
+				scorer = ais_best_aluminium_exporter
+				array = ais_trade_tags
+				scores = ais_trade_scores
+			}
+			set_temp_variable = { ais_trade_break = 0 }
+			for_each_loop = {
+				array = ais_trade_tags
+				value = ais_trader
+				break = ais_trade_break
+				if = {
+					limit = { check_variable = { ais_import_needed < 1 } }
+					set_temp_variable = { ais_trade_break = 1 }
+				}
+				else = {
+					set_temp_variable = { ais_export_max = 0 }
+					var:ais_trader = { add_to_temp_variable = { ais_export_max = resource_exported@aluminium } }
+					set_temp_variable = { ais_trade_amount = ais_export_max }
+					if = {
+						limit = { check_variable = { ais_import_needed < ais_trade_amount } }
+						set_temp_variable = { ais_trade_amount = ais_import_needed }
+					}
+					set_temp_variable = { ais_trade_remainder = ais_trade_amount }
+					modulo_temp_variable = { ais_trade_remainder = 8 }
+					subtract_from_temp_variable = { ais_trade_amount = ais_trade_remainder }
+					if = {
+						limit = { check_variable = { ais_trade_amount > 0 } }
+						meta_effect = {
+							text = { create_import = { resource = aluminium amount = [AMOUNT] exporter = [EXPORTER] } }
+							AMOUNT = "[?ais_trade_amount]"
+							EXPORTER = "[?ais_trader.GetTag]"
+						}
+						add_to_array = { array = ais_managed_aluminium_exporters value = var:ais_trader }
+						add_to_variable = { ais_managed_aluminium_amount = ais_trade_amount }
+						subtract_from_temp_variable = { ais_import_needed = ais_trade_amount }
+						set_country_flag = ais_cycle_trade_changed
+					}
+				}
+			}
+		}
+	}
+}
+
+ais_manage_tungsten = {
+	if = {
+		limit = {
+			OR = {
+				check_variable = { resource@tungsten < ais_trade_buffer }
+				AND = {
+					check_variable = { ais_managed_tungsten_amount > 0 }
+					check_variable = { resource@tungsten > ais_trade_release }
+				}
+			}
+		}
+		set_temp_variable = { ais_import_needed = ais_trade_buffer }
+		subtract_from_temp_variable = { ais_import_needed = resource@tungsten }
+		add_to_temp_variable = { ais_import_needed = ais_managed_tungsten_amount }
+		clamp_temp_variable = { var = ais_import_needed min = 0 max = 64 }
+		set_temp_variable = { ais_import_remainder = ais_import_needed }
+		modulo_temp_variable = { ais_import_remainder = 8 }
+		if = {
+			limit = { check_variable = { ais_import_remainder > 0 } }
+			subtract_from_temp_variable = { ais_import_needed = ais_import_remainder }
+			add_to_temp_variable = { ais_import_needed = 8 }
+		}
+		ais_clear_tungsten_imports = yes
+		if = {
+			limit = { check_variable = { ais_import_needed > 0 } }
+			get_sorted_scored_countries_temp = {
+				scorer = ais_best_tungsten_exporter
+				array = ais_trade_tags
+				scores = ais_trade_scores
+			}
+			set_temp_variable = { ais_trade_break = 0 }
+			for_each_loop = {
+				array = ais_trade_tags
+				value = ais_trader
+				break = ais_trade_break
+				if = {
+					limit = { check_variable = { ais_import_needed < 1 } }
+					set_temp_variable = { ais_trade_break = 1 }
+				}
+				else = {
+					set_temp_variable = { ais_export_max = 0 }
+					var:ais_trader = { add_to_temp_variable = { ais_export_max = resource_exported@tungsten } }
+					set_temp_variable = { ais_trade_amount = ais_export_max }
+					if = {
+						limit = { check_variable = { ais_import_needed < ais_trade_amount } }
+						set_temp_variable = { ais_trade_amount = ais_import_needed }
+					}
+					set_temp_variable = { ais_trade_remainder = ais_trade_amount }
+					modulo_temp_variable = { ais_trade_remainder = 8 }
+					subtract_from_temp_variable = { ais_trade_amount = ais_trade_remainder }
+					if = {
+						limit = { check_variable = { ais_trade_amount > 0 } }
+						meta_effect = {
+							text = { create_import = { resource = tungsten amount = [AMOUNT] exporter = [EXPORTER] } }
+							AMOUNT = "[?ais_trade_amount]"
+							EXPORTER = "[?ais_trader.GetTag]"
+						}
+						add_to_array = { array = ais_managed_tungsten_exporters value = var:ais_trader }
+						add_to_variable = { ais_managed_tungsten_amount = ais_trade_amount }
+						subtract_from_temp_variable = { ais_import_needed = ais_trade_amount }
+						set_country_flag = ais_cycle_trade_changed
+					}
+				}
+			}
+		}
+	}
+}
+
+ais_manage_chromium = {
+	if = {
+		limit = {
+			OR = {
+				check_variable = { resource@chromium < ais_trade_buffer }
+				AND = {
+					check_variable = { ais_managed_chromium_amount > 0 }
+					check_variable = { resource@chromium > ais_trade_release }
+				}
+			}
+		}
+		set_temp_variable = { ais_import_needed = ais_trade_buffer }
+		subtract_from_temp_variable = { ais_import_needed = resource@chromium }
+		add_to_temp_variable = { ais_import_needed = ais_managed_chromium_amount }
+		clamp_temp_variable = { var = ais_import_needed min = 0 max = 64 }
+		set_temp_variable = { ais_import_remainder = ais_import_needed }
+		modulo_temp_variable = { ais_import_remainder = 8 }
+		if = {
+			limit = { check_variable = { ais_import_remainder > 0 } }
+			subtract_from_temp_variable = { ais_import_needed = ais_import_remainder }
+			add_to_temp_variable = { ais_import_needed = 8 }
+		}
+		ais_clear_chromium_imports = yes
+		if = {
+			limit = { check_variable = { ais_import_needed > 0 } }
+			get_sorted_scored_countries_temp = {
+				scorer = ais_best_chromium_exporter
+				array = ais_trade_tags
+				scores = ais_trade_scores
+			}
+			set_temp_variable = { ais_trade_break = 0 }
+			for_each_loop = {
+				array = ais_trade_tags
+				value = ais_trader
+				break = ais_trade_break
+				if = {
+					limit = { check_variable = { ais_import_needed < 1 } }
+					set_temp_variable = { ais_trade_break = 1 }
+				}
+				else = {
+					set_temp_variable = { ais_export_max = 0 }
+					var:ais_trader = { add_to_temp_variable = { ais_export_max = resource_exported@chromium } }
+					set_temp_variable = { ais_trade_amount = ais_export_max }
+					if = {
+						limit = { check_variable = { ais_import_needed < ais_trade_amount } }
+						set_temp_variable = { ais_trade_amount = ais_import_needed }
+					}
+					set_temp_variable = { ais_trade_remainder = ais_trade_amount }
+					modulo_temp_variable = { ais_trade_remainder = 8 }
+					subtract_from_temp_variable = { ais_trade_amount = ais_trade_remainder }
+					if = {
+						limit = { check_variable = { ais_trade_amount > 0 } }
+						meta_effect = {
+							text = { create_import = { resource = chromium amount = [AMOUNT] exporter = [EXPORTER] } }
+							AMOUNT = "[?ais_trade_amount]"
+							EXPORTER = "[?ais_trader.GetTag]"
+						}
+						add_to_array = { array = ais_managed_chromium_exporters value = var:ais_trader }
+						add_to_variable = { ais_managed_chromium_amount = ais_trade_amount }
+						subtract_from_temp_variable = { ais_import_needed = ais_trade_amount }
+						set_country_flag = ais_cycle_trade_changed
+					}
+				}
+			}
+		}
+	}
+}
+
+ais_manage_rubber = {
+	if = {
+		limit = {
+			OR = {
+				check_variable = { resource@rubber < ais_trade_buffer }
+				AND = {
+					check_variable = { ais_managed_rubber_amount > 0 }
+					check_variable = { resource@rubber > ais_trade_release }
+				}
+			}
+		}
+		set_temp_variable = { ais_import_needed = ais_trade_buffer }
+		subtract_from_temp_variable = { ais_import_needed = resource@rubber }
+		add_to_temp_variable = { ais_import_needed = ais_managed_rubber_amount }
+		clamp_temp_variable = { var = ais_import_needed min = 0 max = 64 }
+		set_temp_variable = { ais_import_remainder = ais_import_needed }
+		modulo_temp_variable = { ais_import_remainder = 8 }
+		if = {
+			limit = { check_variable = { ais_import_remainder > 0 } }
+			subtract_from_temp_variable = { ais_import_needed = ais_import_remainder }
+			add_to_temp_variable = { ais_import_needed = 8 }
+		}
+		ais_clear_rubber_imports = yes
+		if = {
+			limit = { check_variable = { ais_import_needed > 0 } }
+			get_sorted_scored_countries_temp = {
+				scorer = ais_best_rubber_exporter
+				array = ais_trade_tags
+				scores = ais_trade_scores
+			}
+			set_temp_variable = { ais_trade_break = 0 }
+			for_each_loop = {
+				array = ais_trade_tags
+				value = ais_trader
+				break = ais_trade_break
+				if = {
+					limit = { check_variable = { ais_import_needed < 1 } }
+					set_temp_variable = { ais_trade_break = 1 }
+				}
+				else = {
+					set_temp_variable = { ais_export_max = 0 }
+					var:ais_trader = { add_to_temp_variable = { ais_export_max = resource_exported@rubber } }
+					set_temp_variable = { ais_trade_amount = ais_export_max }
+					if = {
+						limit = { check_variable = { ais_import_needed < ais_trade_amount } }
+						set_temp_variable = { ais_trade_amount = ais_import_needed }
+					}
+					set_temp_variable = { ais_trade_remainder = ais_trade_amount }
+					modulo_temp_variable = { ais_trade_remainder = 8 }
+					subtract_from_temp_variable = { ais_trade_amount = ais_trade_remainder }
+					if = {
+						limit = { check_variable = { ais_trade_amount > 0 } }
+						meta_effect = {
+							text = { create_import = { resource = rubber amount = [AMOUNT] exporter = [EXPORTER] } }
+							AMOUNT = "[?ais_trade_amount]"
+							EXPORTER = "[?ais_trader.GetTag]"
+						}
+						add_to_array = { array = ais_managed_rubber_exporters value = var:ais_trader }
+						add_to_variable = { ais_managed_rubber_amount = ais_trade_amount }
+						subtract_from_temp_variable = { ais_import_needed = ais_trade_amount }
+						set_country_flag = ais_cycle_trade_changed
+					}
+				}
+			}
+		}
+	}
+}
+
+ais_manage_oil = {
+	if = {
+		limit = {
+			OR = {
+				check_variable = { resource@oil < ais_trade_buffer }
+				fuel_ratio < 0.25
+				AND = {
+					check_variable = { ais_managed_oil_amount > 0 }
+					check_variable = { resource@oil > ais_trade_release }
+					fuel_ratio > 0.55
+				}
+			}
+		}
+		set_temp_variable = { ais_import_needed = ais_trade_buffer }
+		subtract_from_temp_variable = { ais_import_needed = resource@oil }
+		add_to_temp_variable = { ais_import_needed = ais_managed_oil_amount }
+		clamp_temp_variable = { var = ais_import_needed min = 0 max = 64 }
+		if = {
+			limit = {
+				fuel_ratio < 0.25
+				check_variable = { ais_import_needed < 16 }
+			}
+			set_temp_variable = { ais_import_needed = 16 }
+		}
+		set_temp_variable = { ais_import_remainder = ais_import_needed }
+		modulo_temp_variable = { ais_import_remainder = 8 }
+		if = {
+			limit = { check_variable = { ais_import_remainder > 0 } }
+			subtract_from_temp_variable = { ais_import_needed = ais_import_remainder }
+			add_to_temp_variable = { ais_import_needed = 8 }
+		}
+		ais_clear_oil_imports = yes
+		if = {
+			limit = { check_variable = { ais_import_needed > 0 } }
+			get_sorted_scored_countries_temp = {
+				scorer = ais_best_oil_exporter
+				array = ais_trade_tags
+				scores = ais_trade_scores
+			}
+			set_temp_variable = { ais_trade_break = 0 }
+			for_each_loop = {
+				array = ais_trade_tags
+				value = ais_trader
+				break = ais_trade_break
+				if = {
+					limit = { check_variable = { ais_import_needed < 1 } }
+					set_temp_variable = { ais_trade_break = 1 }
+				}
+				else = {
+					set_temp_variable = { ais_export_max = 0 }
+					var:ais_trader = { add_to_temp_variable = { ais_export_max = resource_exported@oil } }
+					set_temp_variable = { ais_trade_amount = ais_export_max }
+					if = {
+						limit = { check_variable = { ais_import_needed < ais_trade_amount } }
+						set_temp_variable = { ais_trade_amount = ais_import_needed }
+					}
+					set_temp_variable = { ais_trade_remainder = ais_trade_amount }
+					modulo_temp_variable = { ais_trade_remainder = 8 }
+					subtract_from_temp_variable = { ais_trade_amount = ais_trade_remainder }
+					if = {
+						limit = { check_variable = { ais_trade_amount > 0 } }
+						meta_effect = {
+							text = { create_import = { resource = oil amount = [AMOUNT] exporter = [EXPORTER] } }
+							AMOUNT = "[?ais_trade_amount]"
+							EXPORTER = "[?ais_trader.GetTag]"
+						}
+						add_to_array = { array = ais_managed_oil_exporters value = var:ais_trader }
+						add_to_variable = { ais_managed_oil_amount = ais_trade_amount }
+						subtract_from_temp_variable = { ais_import_needed = ais_trade_amount }
+						set_country_flag = ais_cycle_trade_changed
+					}
+				}
+			}
+		}
+	}
+}
+
+ais_run_trade_cycle = {
+	clr_country_flag = ais_cycle_trade_changed
+	ais_prepare_trade_thresholds = yes
+	ais_manage_steel = yes
+	ais_manage_aluminium = yes
+	ais_manage_tungsten = yes
+	ais_manage_chromium = yes
+	ais_manage_rubber = yes
+	ais_manage_oil = yes
+	log = "[GetDateText]: [Root.GetName]: [AIS] weekly trade cycle completed"
+}
+
+# Retired v1 implementation. It is deliberately no longer referenced by any on_action or decision.
+ais_v1_retired_logistics_cycle = {
+	clr_country_flag = ais_cycle_logistics_changed
+	set_temp_variable = { ais_logistics_best_score = -10000 }
+	capital_scope = {
+		set_temp_variable = { ROOT.ais_capital_state = THIS }
+		set_variable = { ROOT.ais_logistics_best_state = THIS }
+	}
+
+	every_owned_state = {
+		limit = {
+			is_controlled_by = ROOT
+			NOT = { has_state_flag = ais_recent_logistics_project }
+		}
+		set_temp_variable = { this.ais_candidate_score = state_strategic_value }
+		set_temp_variable = { this.ais_infrastructure_penalty = infrastructure_level }
+		multiply_temp_variable = { this.ais_infrastructure_penalty = 4 }
+		subtract_from_temp_variable = { this.ais_candidate_score = this.ais_infrastructure_penalty }
+
+		if = {
+			limit = { check_variable = { building_level@supply_node > 0 } }
+			add_to_temp_variable = { this.ais_candidate_score = 25 }
+		}
+		if = {
+			limit = { ROOT = { divisions_in_state = { state = PREV size > 0 } } }
+			add_to_temp_variable = { this.ais_candidate_score = 20 }
+		}
+		if = {
+			limit = { ROOT = { divisions_in_state = { state = PREV size > 3 } } }
+			add_to_temp_variable = { this.ais_candidate_score = 35 }
+		}
+		if = {
+			limit = { ROOT = { divisions_in_state = { state = PREV size > 8 } } }
+			add_to_temp_variable = { this.ais_candidate_score = 55 }
+		}
+		if = {
+			limit = {
+				any_neighbor_state = { controller = { has_war_with = ROOT } }
+			}
+			add_to_temp_variable = { this.ais_candidate_score = 120 }
+		}
+		if = {
+			limit = {
+				ROOT = { check_variable = { ais_logistics_best_score < PREV.ais_candidate_score } }
+			}
+			ROOT = {
+				set_temp_variable = { ais_logistics_best_score = PREV.ais_candidate_score }
+				set_variable = { ais_logistics_best_state = PREV }
+			}
+		}
+	}
+
+	if = {
+		limit = {
+			OR = {
+				AND = {
+					has_country_flag = ais_logistics_cautious
+					has_war = yes
+					check_variable = { ais_logistics_best_score > 110 }
+				}
+				AND = {
+					has_country_flag = ais_logistics_standard
+					check_variable = { ais_logistics_best_score > 35 }
+				}
+				AND = {
+					has_country_flag = ais_logistics_aggressive
+					check_variable = { ais_logistics_best_score > 0 }
+				}
+			}
+		}
+
+		if = {
+			limit = {
+				NOT = {
+					has_railway_connection = {
+						start_state = var:ais_capital_state
+						target_state = var:ais_logistics_best_state
+						build_only_on_allied = yes
+					}
+				}
+				can_build_railway = {
+					start_state = var:ais_capital_state
+					target_state = var:ais_logistics_best_state
+					build_only_on_allied = yes
+				}
+			}
+			build_railway = {
+				level = 1
+				fallback = yes
+				start_state = var:ais_capital_state
+				target_state = var:ais_logistics_best_state
+				build_only_on_allied = yes
+			}
+			# Retired v1 branch retained only as a save/integration alias. No fake burden.
+			set_country_flag = ais_cycle_logistics_changed
+		}
+
+		var:ais_logistics_best_state = {
+			if = {
+				limit = {
+					check_variable = { building_level@supply_node < 1 }
+					ROOT = {
+						has_war = yes
+						divisions_in_state = { state = PREV size > 7 }
+					}
+				}
+				add_building_construction = {
+					type = supply_node
+					level = 1
+					instant_build = no
+				}
+				ROOT = { set_country_flag = ais_cycle_logistics_changed }
+			}
+			else_if = {
+				limit = {
+					infrastructure < 5
+					OR = {
+						ROOT = { NOT = { has_country_flag = ais_logistics_cautious } }
+						infrastructure < 3
+					}
+				}
+				add_building_construction = {
+					type = infrastructure
+					level = 1
+					instant_build = no
+				}
+				ROOT = { set_country_flag = ais_cycle_logistics_changed }
+			}
+			set_state_flag = { flag = ais_recent_logistics_project days = 90 }
+		}
+
+		if = {
+			limit = {
+				has_country_flag = ais_cycle_logistics_changed
+				has_country_flag = ais_reports_enabled
+			}
+			country_event = { id = ais.10 }
+		}
+	}
+	log = "[GetDateText]: [Root.GetName]: [AIS] monthly logistics cycle completed"
+}
+
+ais_v1_retired_air_cycle = {
+	clr_country_flag = ais_cycle_air_changed
+	if = {
+		limit = { has_war = yes }
+		set_temp_variable = { ais_air_best_score = -10000 }
+		capital_scope = { set_variable = { ROOT.ais_air_best_state = THIS } }
+
+		every_owned_state = {
+			limit = {
+				is_controlled_by = ROOT
+				NOT = { has_state_flag = ais_recent_air_project }
+				check_variable = { building_level@air_base < 5 }
+				any_neighbor_state = { controller = { has_war_with = ROOT } }
+				ROOT = { divisions_in_state = { state = PREV size > 0 } }
+			}
+			set_temp_variable = { this.ais_air_candidate_score = state_strategic_value }
+			add_to_temp_variable = { this.ais_air_candidate_score = 100 }
+			if = {
+				limit = { ROOT = { divisions_in_state = { state = PREV size > 3 } } }
+				add_to_temp_variable = { this.ais_air_candidate_score = 40 }
+			}
+			if = {
+				limit = { ROOT = { divisions_in_state = { state = PREV size > 8 } } }
+				add_to_temp_variable = { this.ais_air_candidate_score = 60 }
+			}
+			set_temp_variable = { this.ais_airbase_penalty = building_level@air_base }
+			multiply_temp_variable = { this.ais_airbase_penalty = 15 }
+			subtract_from_temp_variable = { this.ais_air_candidate_score = this.ais_airbase_penalty }
+			if = {
+				limit = { ROOT = { check_variable = { ais_air_best_score < PREV.ais_air_candidate_score } } }
+				ROOT = {
+					set_temp_variable = { ais_air_best_score = PREV.ais_air_candidate_score }
+					set_variable = { ais_air_best_state = PREV }
+				}
+			}
+		}
+
+		if = {
+			limit = { check_variable = { ais_air_best_score > 0 } }
+			var:ais_air_best_state = {
+				add_building_construction = {
+					type = air_base
+					level = 1
+					instant_build = no
+				}
+				if = {
+					limit = {
+						ROOT = { has_country_flag = ais_logistics_aggressive }
+						check_variable = { building_level@anti_air_building < 2 }
+					}
+					add_building_construction = {
+						type = anti_air_building
+						level = 1
+						instant_build = no
+					}
+				}
+				set_state_flag = { flag = ais_recent_air_project days = 90 }
+			}
+			set_country_flag = ais_cycle_air_changed
+			if = {
+				limit = { has_country_flag = ais_reports_enabled }
+				country_event = { id = ais.11 }
+			}
+		}
+	}
+	log = "[GetDateText]: [Root.GetName]: [AIS] monthly air-support cycle completed"
+}
+
+ais_disable_all_modules = {
+	ais_clear_all_managed_imports = yes
+	clr_country_flag = ais_enabled
+	clr_country_flag = ais_trade_enabled
+	clr_country_flag = ais_logistics_enabled
+	clr_country_flag = ais_medals_enabled
+	clr_country_flag = ais_air_enabled
+	clr_country_flag = ais_industry_enabled
+	clr_country_flag = ais_reports_enabled
+	remove_ideas = ais_automated_honours_office
+	remove_ideas = ais_railway_project_burden
+	clr_country_flag = ais_railway_global_cooldown
+	log = "[GetDateText]: [Root.GetName]: [AIS] secretary disabled and managed imports cleared"
+}

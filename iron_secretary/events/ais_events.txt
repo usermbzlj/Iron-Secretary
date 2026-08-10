@@ -1,0 +1,49 @@
+add_namespace = ais
+
+country_event = {
+	id = ais.1
+	title = ais.1.t
+	desc = ais.1.d
+	picture = GFX_report_event_generic_read_write
+	is_triggered_only = yes
+
+	option = {
+		name = ais.1.a
+	}
+}
+
+country_event = {
+	id = ais.2
+	title = ais.2.t
+	desc = ais.2.d
+	picture = GFX_report_event_generic_factory
+	is_triggered_only = yes
+
+	option = {
+		name = ais.2.a
+	}
+}
+
+country_event = {
+	id = ais.3
+	title = ais.3.t
+	desc = ais.3.d
+	picture = GFX_report_event_generic_factory
+	is_triggered_only = yes
+
+	option = {
+		name = ais.3.a
+	}
+}
+
+country_event = {
+	id = ais.10
+	title = ais.10.t
+	desc = ais.10.d
+	picture = GFX_report_event_generic_construction
+	is_triggered_only = yes
+
+	option = {
+		name = ais.10.a
+	}
+}

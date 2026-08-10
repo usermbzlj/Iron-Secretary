@@ -1,0 +1,16 @@
+# 发行产物
+Iron-Secretary-*.zip
+*.sha256.txt.sig
+
+# 安装器备份
+*.backup-*/
+*.installing-*/
+
+# 系统与编辑器杂项
+Thumbs.db
+Desktop.ini
+*.bak
+*.tmp
+~$*
+.vscode/
+.idea/

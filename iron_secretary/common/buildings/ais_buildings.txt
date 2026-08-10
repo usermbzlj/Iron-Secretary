@@ -1,0 +1,24 @@
+buildings = {
+	# A real construction-queue token for scripted railway paths. It consumes civilian
+	# construction capacity, can run in parallel in different states, and is removed
+	# immediately when the corresponding railway path is commissioned.
+	ais_railway_engineering_project = {
+		show_on_map = 0
+		# Keep the type engine-available so free_building_slots and scripted queueing work.
+		# only_display_if_exists still hides it from the manual building palette until active.
+		always_shown = yes
+		only_display_if_exists = yes
+		base_cost = 3400
+		icon_frame = 16
+		value = 0
+		damage_factor = 0
+		disabled_in_dmz = yes
+		infrastructure_construction_effect = yes
+		level_cap = {
+			# The engine exposes reliable queued/cancelled state only for shared-slot
+			# state buildings. The slot is released when this neutral token is removed.
+			shares_slots = yes
+			state_max = 1
+		}
+	}
+}

@@ -1,0 +1,951 @@
+# Iron Secretary 2.1 construction director
+# Architecture: complete parallel jobs -> capacity budget -> state depth -> portfolio scoring -> queued execution.
+
+ais_clear_last_project_type = {
+	clr_country_flag = ais_last_project_rail
+	clr_country_flag = ais_last_project_supply_hub
+	clr_country_flag = ais_last_project_infrastructure
+	clr_country_flag = ais_last_project_air_base
+	clr_country_flag = ais_last_project_anti_air
+	clr_country_flag = ais_last_project_civilian_factory
+	clr_country_flag = ais_last_project_military_factory
+	clr_country_flag = ais_last_project_refinery
+	clr_country_flag = ais_last_project_rail_upgrade
+}
+
+# Reconcile and commission every queued railway engineering project independently.
+# The custom project is a real state construction item, so concurrent states consume
+# real civilian construction capacity without a fake consumer-goods burden or cooldown.
+ais_reconcile_parallel_railway_projects = {
+	set_variable = { ais_parallel_railway_active = 0 }
+	set_temp_variable = { ais_railway_projects_completed = 0 }
+	set_temp_variable = { ais_railway_projects_cancelled = 0 }
+	every_owned_state = {
+		limit = { has_state_flag = ais_railway_project_active }
+		set_temp_variable = { ROOT.ais_reconciled_railway_state = THIS }
+		if = {
+			limit = {
+				is_controlled_by = ROOT
+				check_variable = { building_level@ais_railway_engineering_project > 0 }
+			}
+			if = {
+				limit = {
+					has_state_flag = ais_railway_project_connection
+					ROOT = {
+						NOT = {
+							has_railway_connection = {
+								start_state = var:ais_capital_state
+								target_state = var:ais_reconciled_railway_state
+								build_only_on_allied = yes
+							}
+						}
+						can_build_railway = {
+							start_state = var:ais_capital_state
+							target_state = var:ais_reconciled_railway_state
+							build_only_on_allied = yes
+						}
+					}
+				}
+				ROOT = {
+					build_railway = {
+						level = 1
+						fallback = yes
+						start_state = var:ais_capital_state
+						target_state = var:ais_reconciled_railway_state
+						build_only_on_allied = yes
+					}
+				}
+			}
+			else_if = {
+				limit = {
+					has_state_flag = ais_railway_project_upgrade
+					ROOT = {
+						has_railway_connection = {
+							start_state = var:ais_capital_state
+							target_state = var:ais_reconciled_railway_state
+							build_only_on_allied = yes
+						}
+					}
+				}
+				ROOT = {
+					build_railway = {
+						level = 1
+						fallback = yes
+						start_state = var:ais_capital_state
+						target_state = var:ais_reconciled_railway_state
+						build_only_on_allied = yes
+					}
+				}
+			}
+			remove_building = { type = ais_railway_engineering_project level = 1 }
+			clr_state_flag = ais_railway_project_active
+			clr_state_flag = ais_railway_project_connection
+			clr_state_flag = ais_railway_project_upgrade
+			ROOT = { add_to_temp_variable = { ais_railway_projects_completed = 1 } }
+		}
+		else_if = {
+			# If the player cancels the queue item, its one-level construction slot becomes free again.
+			limit = {
+				OR = {
+					NOT = { is_controlled_by = ROOT }
+					free_building_slots = { building = ais_railway_engineering_project size > 0 }
+				}
+			}
+			clr_state_flag = ais_railway_project_active
+			clr_state_flag = ais_railway_project_connection
+			clr_state_flag = ais_railway_project_upgrade
+			ROOT = { add_to_temp_variable = { ais_railway_projects_cancelled = 1 } }
+		}
+		else = { ROOT = { add_to_variable = { ais_parallel_railway_active = 1 } } }
+	}
+	set_variable = { ais_last_railway_projects_completed = ais_railway_projects_completed }
+	set_variable = { ais_last_railway_projects_cancelled = ais_railway_projects_cancelled }
+}
+
+ais_record_selected_project = {
+	ais_clear_last_project_type = yes
+	var:ais_best_project_state = {
+		set_variable = { ROOT.ais_last_project_state = THIS }
+		# Cycle-local mutex: prevent two schedulers selecting the same state in one
+		# tick, then clear it explicitly at the end.  No calendar cooldown is used.
+		set_state_flag = ais_selected_this_cycle
+	}
+	set_variable = { ais_last_project_score = ais_best_project_score }
+	subtract_from_temp_variable = { ais_projects_remaining = 1 }
+	add_to_temp_variable = { ais_projects_added = 1 }
+	set_country_flag = ais_cycle_construction_changed
+}
+
+ais_prepare_construction_cycle = {
+	clr_country_flag = ais_cycle_construction_changed
+	clr_country_flag = ais_cycle_logistics_changed
+	clr_country_flag = ais_cycle_air_changed
+	clr_country_flag = ais_cycle_industry_changed
+	clr_country_flag = ais_last_cycle_built
+	clr_country_flag = ais_last_cycle_no_capacity
+	clr_country_flag = ais_last_cycle_below_score
+	clr_country_flag = ais_last_cycle_no_candidate
+
+	if = {
+		limit = {
+			NOT = {
+				OR = {
+					has_country_flag = ais_logistics_cautious
+					has_country_flag = ais_logistics_standard
+					has_country_flag = ais_logistics_aggressive
+				}
+			}
+		}
+		set_country_flag = ais_logistics_standard
+	}
+
+	capital_scope = { set_temp_variable = { ROOT.ais_capital_state = THIS } }
+	set_temp_variable = { ais_available_civs = num_of_civilian_factories_available_for_projects }
+	set_temp_variable = { ais_civilian_factory_count = num_of_civilian_factories }
+	set_temp_variable = { ais_military_factory_count = num_of_military_factories }
+	set_temp_variable = { ais_projects_remaining = 0 }
+	set_temp_variable = { ais_portfolio_projects_remaining = 0 }
+	set_temp_variable = { ais_railway_fill_remaining = 0 }
+	set_temp_variable = { ais_railway_projects_added = 0 }
+	set_temp_variable = { ais_projects_added = 0 }
+	set_temp_variable = { ais_states_evaluated = 0 }
+	set_temp_variable = { ais_eligible_project_evaluations = 0 }
+	set_temp_variable = { ais_diag_shared_slot_states = 0 }
+	set_temp_variable = { ais_diag_rail_token_slot_states = 0 }
+	set_temp_variable = { ais_diag_supply_node_states = 0 }
+	set_temp_variable = { ais_diag_connected_supply_states = 0 }
+	set_temp_variable = { ais_diag_upgrade_need_states = 0 }
+	set_temp_variable = { ais_cycle_best_score = -10000 }
+	set_temp_variable = { ais_min_project_score = 210 }
+	set_temp_variable = { ais_capacity_threshold = 10 }
+	set_variable = { ais_parallel_railway_limit = 2 }
+
+	if = {
+		limit = { has_country_flag = ais_logistics_cautious }
+		set_temp_variable = { ais_min_project_score = 260 }
+		set_temp_variable = { ais_capacity_threshold = 15 }
+		set_variable = { ais_parallel_railway_limit = 1 }
+		if = {
+			limit = { check_variable = { ais_available_civs > 14 } }
+			set_temp_variable = { ais_projects_remaining = 1 }
+		}
+	}
+	else_if = {
+		limit = { has_country_flag = ais_logistics_aggressive }
+		set_temp_variable = { ais_min_project_score = 150 }
+		set_temp_variable = { ais_capacity_threshold = 5 }
+		set_variable = { ais_parallel_railway_limit = 3 }
+		if = {
+			limit = { check_variable = { ais_available_civs > 29 } }
+			set_temp_variable = { ais_projects_remaining = 3 }
+		}
+		else_if = {
+			limit = { check_variable = { ais_available_civs > 14 } }
+			set_temp_variable = { ais_projects_remaining = 2 }
+		}
+		else_if = {
+			limit = { check_variable = { ais_available_civs > 4 } }
+			set_temp_variable = { ais_projects_remaining = 1 }
+		}
+	}
+	else = {
+		if = {
+			limit = { check_variable = { ais_available_civs > 24 } }
+			set_temp_variable = { ais_projects_remaining = 2 }
+		}
+		else_if = {
+			limit = { check_variable = { ais_available_civs > 9 } }
+			set_temp_variable = { ais_projects_remaining = 1 }
+		}
+	}
+
+	# Railways have their own cooperative lane budget.  It is capped by the same
+	# capacity tier as the general portfolio, so low-capacity economies do not
+	# suddenly enqueue three corridors.  The general portfolio keeps a separate
+	# budget and therefore cannot starve railway continuity.
+	set_temp_variable = { ais_portfolio_projects_remaining = ais_projects_remaining }
+	if = {
+		limit = { has_country_flag = ais_logistics_enabled }
+		set_temp_variable = { ais_railway_fill_remaining = ais_parallel_railway_limit }
+		subtract_from_temp_variable = { ais_railway_fill_remaining = ais_parallel_railway_active }
+		if = {
+			limit = { check_variable = { ais_railway_fill_remaining > ais_portfolio_projects_remaining } }
+			set_temp_variable = { ais_railway_fill_remaining = ais_portfolio_projects_remaining }
+		}
+	}
+
+	set_temp_variable = { ais_prefer_civilian_factory = 0 }
+	set_temp_variable = { ais_civilian_factory_target = ais_military_factory_count }
+	multiply_temp_variable = { ais_civilian_factory_target = 1.20 }
+	if = {
+		limit = {
+			has_war = no
+			OR = {
+				date < 1939.1.1
+				check_variable = { ais_civilian_factory_count < 20 }
+				check_variable = { ais_civilian_factory_count < ais_civilian_factory_target }
+			}
+		}
+		set_temp_variable = { ais_prefer_civilian_factory = 1 }
+	}
+
+	set_temp_variable = { ais_fuel_crisis_confirmed = 0 }
+	if = {
+		limit = { fuel_ratio < 0.20 }
+		if = {
+			limit = { has_country_flag = ais_fuel_crisis_watch }
+			set_temp_variable = { ais_fuel_crisis_confirmed = 1 }
+		}
+		else = {
+			set_country_flag = { flag = ais_fuel_crisis_watch days = 75 }
+		}
+	}
+	else = { clr_country_flag = ais_fuel_crisis_watch }
+
+	get_supply_vehicles_temp = { var = ais_train_stock type = train }
+	get_supply_vehicles_temp = { var = ais_train_need type = train need = yes }
+	get_supply_vehicles_temp = { var = ais_truck_stock type = truck }
+	get_supply_vehicles_temp = { var = ais_truck_need type = truck need = yes }
+	set_temp_variable = { ais_train_shortage = 0 }
+	set_temp_variable = { ais_truck_shortage = 0 }
+	if = {
+		limit = { check_variable = { ais_train_stock < ais_train_need } }
+		set_temp_variable = { ais_train_shortage = 1 }
+	}
+	if = {
+		limit = { check_variable = { ais_truck_stock < ais_truck_need } }
+		set_temp_variable = { ais_truck_shortage = 1 }
+	}
+}
+
+ais_select_and_execute_best_project = {
+	# These two cross-scope accumulator values are persistent country variables on purpose.
+	# HOI4 does not reliably compare country temp variables from a state iterator.
+	set_variable = { ais_best_project_score = -10000 }
+	set_variable = { ais_best_project_type = 0 }
+
+	every_owned_state = {
+		limit = {
+			is_controlled_by = ROOT
+			NOT = { has_state_flag = ais_selected_this_cycle }
+			ROOT = { num_of_civilian_factories_available_for_projects > 2 }
+		}
+		ROOT = { add_to_temp_variable = { ais_states_evaluated = 1 } }
+		set_temp_variable = { ROOT.ais_evaluated_state = THIS }
+		# State-local scoring uses short-lived persistent variables. Temp variables do not
+		# retain arithmetic reliably inside a STATE iterator in HOI4 1.19.2.
+		set_variable = { ais_pressure_score = state_strategic_value }
+		set_variable = { ais_frontline_state = 0 }
+		set_variable = { ais_rear_line_state = 0 }
+
+		if = {
+			limit = { any_neighbor_state = { controller = { has_war_with = ROOT } } }
+			set_variable = { ais_frontline_state = 1 }
+			add_to_variable = { ais_pressure_score = 130 }
+		}
+		else_if = {
+			limit = {
+				any_neighbor_state = {
+					is_controlled_by = ROOT
+					any_neighbor_state = { controller = { has_war_with = ROOT } }
+				}
+			}
+			set_variable = { ais_rear_line_state = 1 }
+			add_to_variable = { ais_pressure_score = 70 }
+		}
+
+		if = {
+			limit = { ROOT = { divisions_in_state = { state = PREV size > 0 } } }
+			add_to_variable = { ais_pressure_score = 25 }
+		}
+		if = {
+			limit = { ROOT = { divisions_in_state = { state = PREV size > 3 } } }
+			add_to_variable = { ais_pressure_score = 40 }
+		}
+		if = {
+			limit = { ROOT = { divisions_in_state = { state = PREV size > 8 } } }
+			add_to_variable = { ais_pressure_score = 65 }
+		}
+		if = {
+			limit = {
+				any_neighbor_state = {
+					ROOT = { divisions_in_state = { state = PREV size > 0 } }
+				}
+			}
+			add_to_variable = { ais_pressure_score = 25 }
+		}
+		if = {
+			limit = {
+				any_neighbor_state = {
+					ROOT = { divisions_in_state = { state = PREV size > 3 } }
+				}
+			}
+			add_to_variable = { ais_pressure_score = 35 }
+		}
+		if = {
+			# supply_node is a province building.  In state scope the direct building
+			# trigger aggregates province levels; building_level@ only covers state
+			# buildings and therefore always reported zero for hubs.
+			limit = { supply_node > 0 }
+			add_to_variable = { ais_pressure_score = 40 }
+		}
+
+		# Staged railway diagnostics make engine/building compatibility failures visible.
+		if = {
+			limit = { free_building_slots = { building = industrial_complex size > 0 } }
+			ROOT = { add_to_temp_variable = { ais_diag_shared_slot_states = 1 } }
+		}
+		if = {
+			limit = { free_building_slots = { building = ais_railway_engineering_project size > 0 } }
+			ROOT = { add_to_temp_variable = { ais_diag_rail_token_slot_states = 1 } }
+		}
+		if = {
+			limit = { supply_node > 0 }
+			ROOT = { add_to_temp_variable = { ais_diag_supply_node_states = 1 } }
+			if = {
+				limit = {
+					ROOT = {
+						has_railway_connection = {
+							start_state = var:ais_capital_state
+							target_state = var:ais_evaluated_state
+							build_only_on_allied = yes
+						}
+					}
+				}
+				ROOT = { add_to_temp_variable = { ais_diag_connected_supply_states = 1 } }
+				if = {
+					limit = {
+						ROOT = {
+							OR = {
+								AND = {
+									has_country_flag = ais_logistics_cautious
+									NOT = { has_railway_level = { state = var:ais_evaluated_state level = 2 } }
+								}
+								AND = {
+									has_country_flag = ais_logistics_standard
+									NOT = { has_railway_level = { state = var:ais_evaluated_state level = 3 } }
+								}
+								AND = {
+									has_country_flag = ais_logistics_aggressive
+									NOT = { has_railway_level = { state = var:ais_evaluated_state level = 4 } }
+								}
+							}
+						}
+					}
+					ROOT = { add_to_temp_variable = { ais_diag_upgrade_need_states = 1 } }
+				}
+			}
+		}
+
+		# Type 1: queue a real engineering project for an unserved hub or rear staging state.
+		if = {
+			limit = {
+				free_building_slots = { building = ais_railway_engineering_project size > 0 }
+				NOT = { has_state_flag = ais_railway_project_active }
+				ROOT = {
+					has_country_flag = ais_logistics_enabled
+					check_variable = { ais_parallel_railway_active < ais_parallel_railway_limit }
+					NOT = {
+						has_railway_connection = {
+							start_state = var:ais_capital_state
+							target_state = var:ais_evaluated_state
+							build_only_on_allied = yes
+						}
+					}
+					can_build_railway = {
+						start_state = var:ais_capital_state
+						target_state = var:ais_evaluated_state
+						build_only_on_allied = yes
+					}
+				}
+				OR = {
+					check_variable = { ais_rear_line_state = 1 }
+					supply_node > 0
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_pressure_score }
+			add_to_variable = { ais_project_score = 110 }
+			if = {
+				limit = { supply_node > 0 }
+				add_to_variable = { ais_project_score = 110 }
+			}
+			if = {
+				limit = { check_variable = { ais_rear_line_state = 1 } }
+				add_to_variable = { ais_project_score = 45 }
+			}
+			if = {
+				limit = { ROOT = { check_variable = { ais_train_shortage = 1 } } }
+				subtract_from_variable = { ais_project_score = 50 }
+			}
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 1 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+
+		# Type 9: upgrade a connected strategic corridor that is below the policy target.
+		if = {
+			limit = {
+				free_building_slots = { building = ais_railway_engineering_project size > 0 }
+				NOT = { has_state_flag = ais_railway_project_active }
+				check_variable = { ais_frontline_state = 0 }
+				OR = {
+					check_variable = { ais_rear_line_state = 1 }
+					supply_node > 0
+				}
+				ROOT = {
+					has_country_flag = ais_logistics_enabled
+					check_variable = { ais_parallel_railway_active < ais_parallel_railway_limit }
+					has_railway_connection = {
+						start_state = var:ais_capital_state
+						target_state = var:ais_evaluated_state
+						build_only_on_allied = yes
+					}
+					OR = {
+						AND = {
+							has_country_flag = ais_logistics_cautious
+							NOT = { has_railway_level = { state = var:ais_evaluated_state level = 2 } }
+						}
+						AND = {
+							has_country_flag = ais_logistics_standard
+							NOT = { has_railway_level = { state = var:ais_evaluated_state level = 3 } }
+						}
+						AND = {
+							has_country_flag = ais_logistics_aggressive
+							NOT = { has_railway_level = { state = var:ais_evaluated_state level = 4 } }
+						}
+					}
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_pressure_score }
+			add_to_variable = { ais_project_score = 135 }
+			if = {
+				limit = { supply_node > 0 }
+				add_to_variable = { ais_project_score = 75 }
+			}
+			if = {
+				limit = { check_variable = { ais_rear_line_state = 1 } }
+				add_to_variable = { ais_project_score = 35 }
+			}
+			if = {
+				limit = { ROOT = { check_variable = { ais_train_shortage = 1 } } }
+				subtract_from_variable = { ais_project_score = 70 }
+			}
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 9 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+
+		# Type 2: expensive hubs are rear-line only, connected first, and globally rate-limited.
+		if = {
+			limit = {
+				check_variable = { ais_rear_line_state = 1 }
+				supply_node < 1
+				NOT = { has_state_flag = ais_recent_supply_hub_project }
+				free_building_slots = { building = supply_node size > 0 }
+				any_neighbor_state = {
+					ROOT = { divisions_in_state = { state = PREV size > 3 } }
+				}
+				OR = {
+					ROOT = { has_country_flag = ais_logistics_aggressive }
+					NOT = { any_neighbor_state = { supply_node > 0 } }
+				}
+				ROOT = {
+					NOT = { has_country_flag = ais_rail_only_pass }
+					has_country_flag = ais_logistics_enabled
+					has_war = yes
+					NOT = { has_country_flag = ais_supply_hub_global_cooldown }
+					OR = {
+						AND = { has_country_flag = ais_logistics_cautious check_variable = { ais_supply_hubs_built < 2 } }
+						AND = { has_country_flag = ais_logistics_standard check_variable = { ais_supply_hubs_built < 4 } }
+						AND = { has_country_flag = ais_logistics_aggressive check_variable = { ais_supply_hubs_built < 6 } }
+					}
+					has_railway_connection = {
+						start_state = var:ais_capital_state
+						target_state = var:ais_evaluated_state
+						build_only_on_allied = yes
+					}
+					OR = {
+						AND = { has_country_flag = ais_logistics_aggressive num_of_civilian_factories_available_for_projects > 7 }
+						AND = { has_country_flag = ais_logistics_standard num_of_civilian_factories_available_for_projects > 12 }
+						AND = { has_country_flag = ais_logistics_cautious num_of_civilian_factories_available_for_projects > 18 }
+					}
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_pressure_score }
+			add_to_variable = { ais_project_score = 200 }
+			if = {
+				limit = { any_neighbor_state = { supply_node > 0 } }
+				subtract_from_variable = { ais_project_score = 130 }
+			}
+			if = {
+				limit = { ROOT = { check_variable = { ais_truck_shortage = 1 } } }
+				subtract_from_variable = { ais_project_score = 45 }
+			}
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 2 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+
+		# Type 3: infrastructure is a cheaper throughput and construction-speed response.
+		if = {
+			limit = {
+				ROOT = {
+					NOT = { has_country_flag = ais_rail_only_pass }
+					has_country_flag = ais_logistics_enabled
+				}
+				NOT = { has_state_flag = ais_recent_infrastructure_project }
+				free_building_slots = { building = infrastructure size > 0 }
+				OR = {
+					check_variable = { ais_frontline_state = 1 }
+					check_variable = { ais_rear_line_state = 1 }
+					supply_node > 0
+				}
+				OR = {
+					AND = { ROOT = { has_country_flag = ais_logistics_cautious } infrastructure < 3 }
+					AND = { ROOT = { has_country_flag = ais_logistics_standard } infrastructure < 4 }
+					AND = { ROOT = { has_country_flag = ais_logistics_aggressive } infrastructure < 5 }
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_pressure_score }
+			add_to_variable = { ais_project_score = 100 }
+			set_variable = { ais_infrastructure_deficit = 5 }
+			subtract_from_variable = { ais_infrastructure_deficit = infrastructure_level }
+			multiply_variable = { ais_infrastructure_deficit = 30 }
+			add_to_variable = { ais_project_score = ais_infrastructure_deficit }
+			if = {
+				limit = { supply_node > 0 }
+				add_to_variable = { ais_project_score = 40 }
+			}
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 3 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+
+		# Type 4: air bases belong one state behind the front, never directly on it.
+		if = {
+			limit = {
+				check_variable = { ais_rear_line_state = 1 }
+				NOT = { has_state_flag = ais_recent_air_base_project }
+				free_building_slots = { building = air_base size > 0 }
+				any_neighbor_state = {
+					ROOT = { divisions_in_state = { state = PREV size > 0 } }
+				}
+				OR = {
+					AND = { ROOT = { has_country_flag = ais_logistics_cautious } check_variable = { building_level@air_base < 1 } }
+					AND = { ROOT = { has_country_flag = ais_logistics_standard } check_variable = { building_level@air_base < 2 } }
+					AND = { ROOT = { has_country_flag = ais_logistics_aggressive } check_variable = { building_level@air_base < 3 } }
+				}
+				ROOT = {
+					NOT = { has_country_flag = ais_rail_only_pass }
+					has_country_flag = ais_air_enabled
+					has_war = yes
+					NOT = { has_country_flag = ais_air_base_global_cooldown }
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_pressure_score }
+			add_to_variable = { ais_project_score = 175 }
+			set_variable = { ais_air_base_deficit = 3 }
+			subtract_from_variable = { ais_air_base_deficit = building_level@air_base }
+			multiply_variable = { ais_air_base_deficit = 30 }
+			add_to_variable = { ais_project_score = ais_air_base_deficit }
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 4 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+
+		# Type 5: anti-air reacts to recent bombing, or protects an aggressive rear air base.
+		if = {
+			limit = {
+				check_variable = { ais_frontline_state = 0 }
+				check_variable = { building_level@anti_air_building < 2 }
+				NOT = { has_state_flag = ais_recent_anti_air_project }
+				free_building_slots = { building = anti_air_building size > 0 }
+				ROOT = {
+					NOT = { has_country_flag = ais_rail_only_pass }
+					has_country_flag = ais_air_enabled
+					has_war = yes
+				}
+				OR = {
+					days_since_last_strategic_bombing < 30
+					AND = {
+						check_variable = { ais_rear_line_state = 1 }
+						check_variable = { building_level@air_base > 0 }
+						ROOT = { has_country_flag = ais_logistics_aggressive }
+					}
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_pressure_score }
+			add_to_variable = { ais_project_score = 120 }
+			if = {
+				limit = { days_since_last_strategic_bombing < 30 }
+				add_to_variable = { ais_project_score = 180 }
+			}
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 5 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+
+		# Shared safe-state variables for industry projects.
+		set_variable = { ais_factory_density = building_level@arms_factory }
+		add_to_variable = { ais_factory_density = building_level@industrial_complex }
+		multiply_variable = { ais_factory_density = 8 }
+		set_variable = { ais_industry_location_score = ais_pressure_score }
+		set_variable = { ais_industry_infrastructure = infrastructure_level }
+		multiply_variable = { ais_industry_infrastructure = 25 }
+		add_to_variable = { ais_industry_location_score = ais_industry_infrastructure }
+		subtract_from_variable = { ais_industry_location_score = ais_factory_density }
+
+		# Type 6: civilian factory during peacetime buildup.
+		if = {
+			limit = {
+				is_core_of = ROOT
+				check_variable = { ais_frontline_state = 0 }
+				check_variable = { ais_rear_line_state = 0 }
+				NOT = { days_since_last_strategic_bombing < 30 }
+				NOT = { has_state_flag = ais_recent_industry_project }
+				free_building_slots = { building = industrial_complex size > 0 include_locked = no }
+				ROOT = {
+					NOT = { has_country_flag = ais_rail_only_pass }
+					has_country_flag = ais_industry_enabled
+					NOT = { has_country_flag = ais_industry_project_cooldown }
+					check_variable = { ais_prefer_civilian_factory = 1 }
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_industry_location_score }
+			add_to_variable = { ais_project_score = 145 }
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 6 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+
+		# Type 7: military factory in war or after the civilian buildup phase.
+		if = {
+			limit = {
+				is_core_of = ROOT
+				check_variable = { ais_frontline_state = 0 }
+				check_variable = { ais_rear_line_state = 0 }
+				NOT = { days_since_last_strategic_bombing < 30 }
+				NOT = { has_state_flag = ais_recent_industry_project }
+				free_building_slots = { building = arms_factory size > 0 include_locked = no }
+				ROOT = {
+					NOT = { has_country_flag = ais_rail_only_pass }
+					has_country_flag = ais_industry_enabled
+					NOT = { has_country_flag = ais_industry_project_cooldown }
+					check_variable = { ais_prefer_civilian_factory = 0 }
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_industry_location_score }
+			add_to_variable = { ais_project_score = 175 }
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 7 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+
+		# Type 8: refinery only after two consecutive fuel-crisis observations.
+		if = {
+			limit = {
+				is_core_of = ROOT
+				check_variable = { ais_frontline_state = 0 }
+				check_variable = { ais_rear_line_state = 0 }
+				NOT = { days_since_last_strategic_bombing < 30 }
+				NOT = { has_state_flag = ais_recent_industry_project }
+				free_building_slots = { building = synthetic_refinery size > 0 include_locked = no }
+				ROOT = {
+					NOT = { has_country_flag = ais_rail_only_pass }
+					has_country_flag = ais_industry_enabled
+					NOT = { has_country_flag = ais_refinery_global_cooldown }
+					check_variable = { ais_refineries_built < 3 }
+					has_tech = synth_oil_experiments
+					num_of_civilian_factories_available_for_projects > 14
+					check_variable = { ais_fuel_crisis_confirmed = 1 }
+				}
+			}
+			ROOT = { add_to_temp_variable = { ais_eligible_project_evaluations = 1 } }
+			set_variable = { ais_project_score = ais_industry_location_score }
+			add_to_variable = { ais_project_score = 310 }
+			if = {
+				limit = { check_variable = { ROOT.ais_best_project_score < ais_project_score } }
+				set_variable = { ROOT.ais_best_project_score = ais_project_score }
+				set_variable = { ROOT.ais_best_project_type = 8 }
+				set_variable = { ROOT.ais_best_project_state = THIS }
+			}
+		}
+		# Do not leave per-state scoring variables in the save.
+		clear_variable = ais_pressure_score
+		clear_variable = ais_frontline_state
+		clear_variable = ais_rear_line_state
+		clear_variable = ais_project_score
+		clear_variable = ais_infrastructure_deficit
+		clear_variable = ais_air_base_deficit
+		clear_variable = ais_factory_density
+		clear_variable = ais_industry_location_score
+		clear_variable = ais_industry_infrastructure
+	}
+	if = {
+		limit = { check_variable = { ais_cycle_best_score < ais_best_project_score } }
+		set_temp_variable = { ais_cycle_best_score = ais_best_project_score }
+	}
+
+	if = {
+		limit = { check_variable = { ais_best_project_score > ais_min_project_score } }
+		if = {
+			limit = { check_variable = { ais_best_project_type = 1 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = ais_railway_engineering_project level = 1 instant_build = no }
+				set_state_flag = ais_railway_project_active
+				set_state_flag = ais_railway_project_connection
+			}
+			add_to_variable = { ais_parallel_railway_active = 1 }
+			add_to_temp_variable = { ais_railway_projects_added = 1 }
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_rail
+			set_country_flag = ais_cycle_logistics_changed
+		}
+		else_if = {
+			limit = { check_variable = { ais_best_project_type = 9 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = ais_railway_engineering_project level = 1 instant_build = no }
+				set_state_flag = ais_railway_project_active
+				set_state_flag = ais_railway_project_upgrade
+			}
+			add_to_variable = { ais_parallel_railway_active = 1 }
+			add_to_temp_variable = { ais_railway_projects_added = 1 }
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_rail_upgrade
+			set_country_flag = ais_cycle_logistics_changed
+		}
+		else_if = {
+			limit = { check_variable = { ais_best_project_type = 2 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = supply_node level = 1 instant_build = no }
+				set_state_flag = { flag = ais_recent_supply_hub_project days = 720 }
+			}
+			if = {
+				limit = { has_country_flag = ais_logistics_aggressive }
+				set_country_flag = { flag = ais_supply_hub_global_cooldown days = 180 }
+			}
+			else = { set_country_flag = { flag = ais_supply_hub_global_cooldown days = 365 } }
+			add_to_variable = { ais_supply_hubs_built = 1 }
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_supply_hub
+			set_country_flag = ais_cycle_logistics_changed
+		}
+		else_if = {
+			limit = { check_variable = { ais_best_project_type = 3 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = infrastructure level = 1 instant_build = no }
+				set_state_flag = { flag = ais_recent_infrastructure_project days = 180 }
+			}
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_infrastructure
+			set_country_flag = ais_cycle_logistics_changed
+		}
+		else_if = {
+			limit = { check_variable = { ais_best_project_type = 4 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = air_base level = 1 instant_build = no }
+				set_state_flag = { flag = ais_recent_air_base_project days = 180 }
+			}
+			set_country_flag = { flag = ais_air_base_global_cooldown days = 60 }
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_air_base
+			set_country_flag = ais_cycle_air_changed
+		}
+		else_if = {
+			limit = { check_variable = { ais_best_project_type = 5 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = anti_air_building level = 1 instant_build = no }
+				set_state_flag = { flag = ais_recent_anti_air_project days = 180 }
+			}
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_anti_air
+			set_country_flag = ais_cycle_air_changed
+		}
+		else_if = {
+			limit = { check_variable = { ais_best_project_type = 6 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = industrial_complex level = 1 instant_build = no }
+				set_state_flag = { flag = ais_recent_industry_project days = 120 }
+			}
+			set_country_flag = { flag = ais_industry_project_cooldown days = 20 }
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_civilian_factory
+			set_country_flag = ais_cycle_industry_changed
+		}
+		else_if = {
+			limit = { check_variable = { ais_best_project_type = 7 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = arms_factory level = 1 instant_build = no }
+				set_state_flag = { flag = ais_recent_industry_project days = 120 }
+			}
+			set_country_flag = { flag = ais_industry_project_cooldown days = 20 }
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_military_factory
+			set_country_flag = ais_cycle_industry_changed
+		}
+		else_if = {
+			limit = { check_variable = { ais_best_project_type = 8 } }
+			var:ais_best_project_state = {
+				add_building_construction = { type = synthetic_refinery level = 1 instant_build = no }
+				set_state_flag = { flag = ais_recent_industry_project days = 365 }
+			}
+			set_country_flag = { flag = ais_refinery_global_cooldown days = 365 }
+			add_to_variable = { ais_refineries_built = 1 }
+			ais_record_selected_project = yes
+			set_country_flag = ais_last_project_refinery
+			set_country_flag = ais_cycle_industry_changed
+		}
+	}
+}
+
+ais_run_construction_cycle = {
+	# Commission finished rail jobs before measuring spare construction capacity.
+	capital_scope = { set_temp_variable = { ROOT.ais_capital_state = THIS } }
+	ais_reconcile_parallel_railway_projects = yes
+	ais_prepare_construction_cycle = yes
+
+	# Cooperative multi-lane scheduler: reserve and fill the railway lanes first,
+	# then run the independent general construction portfolio.  Each selector is
+	# idempotent and the cycle-local state mutex prevents cross-lane collisions.
+	clr_country_flag = ais_rail_only_pass
+	set_temp_variable = { ais_projects_remaining = ais_railway_fill_remaining }
+	if = {
+		limit = { check_variable = { ais_projects_remaining > 0 } }
+		set_country_flag = ais_rail_only_pass
+		ais_select_and_execute_best_project = yes
+	}
+	if = {
+		limit = { check_variable = { ais_projects_remaining > 0 } }
+		ais_select_and_execute_best_project = yes
+	}
+	if = {
+		limit = { check_variable = { ais_projects_remaining > 0 } }
+		ais_select_and_execute_best_project = yes
+	}
+	clr_country_flag = ais_rail_only_pass
+	set_temp_variable = { ais_projects_remaining = ais_portfolio_projects_remaining }
+	if = {
+		limit = { check_variable = { ais_projects_remaining > 0 } }
+		ais_select_and_execute_best_project = yes
+	}
+	if = {
+		limit = { check_variable = { ais_projects_remaining > 0 } }
+		ais_select_and_execute_best_project = yes
+	}
+	if = {
+		limit = { check_variable = { ais_projects_remaining > 0 } }
+		ais_select_and_execute_best_project = yes
+	}
+	every_owned_state = {
+		limit = { has_state_flag = ais_selected_this_cycle }
+		clr_state_flag = ais_selected_this_cycle
+	}
+
+	set_variable = { ais_last_cycle_capacity = ais_available_civs }
+	set_variable = { ais_last_cycle_projects = ais_projects_added }
+	set_variable = { ais_last_railway_projects_added = ais_railway_projects_added }
+	set_variable = { ais_last_cycle_states_evaluated = ais_states_evaluated }
+	set_variable = { ais_last_cycle_eligible_evaluations = ais_eligible_project_evaluations }
+	set_variable = { ais_last_cycle_best_score = ais_cycle_best_score }
+	set_variable = { ais_last_cycle_min_score = ais_min_project_score }
+	set_variable = { ais_last_train_stock = ais_train_stock }
+	set_variable = { ais_last_train_need = ais_train_need }
+	set_variable = { ais_last_truck_stock = ais_truck_stock }
+	set_variable = { ais_last_truck_need = ais_truck_need }
+	if = {
+		limit = { check_variable = { ais_projects_added > 0 } }
+		set_country_flag = ais_last_cycle_built
+		if = {
+			limit = { has_country_flag = ais_reports_enabled }
+			country_event = { id = ais.10 }
+		}
+	}
+	else_if = {
+		limit = { check_variable = { ais_available_civs < ais_capacity_threshold } }
+		set_country_flag = ais_last_cycle_no_capacity
+	}
+	else_if = {
+		limit = { check_variable = { ais_cycle_best_score > -9999 } }
+		set_country_flag = ais_last_cycle_below_score
+	}
+	else = { set_country_flag = ais_last_cycle_no_candidate }
+	log = "[GetDateText]: [Root.GetName]: [AIS2.1] construction director: capacity [?ais_available_civs], states [?ais_states_evaluated], eligible [?ais_eligible_project_evaluations], best [?ais_cycle_best_score], threshold [?ais_min_project_score], projects [?ais_projects_added], rail queued [?ais_last_railway_projects_added], rail threads [?ais_parallel_railway_active]/[?ais_parallel_railway_limit], rail completed [?ais_last_railway_projects_completed], diag shared/token/hub/connected/need [?ais_diag_shared_slot_states]/[?ais_diag_rail_token_slot_states]/[?ais_diag_supply_node_states]/[?ais_diag_connected_supply_states]/[?ais_diag_upgrade_need_states]"
+}
+
+# Compatibility aliases for saves or integrations that called the v1 effects directly.
+ais_run_logistics_cycle = { ais_run_construction_cycle = yes }
+ais_run_air_cycle = {
+	if = { limit = { always = no } log = "[AIS2] air planning is unified into ais_run_construction_cycle" }
+}

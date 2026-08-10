@@ -1,0 +1,62 @@
+unit_medals = {
+	ais_logistics_merit = {
+		available = { has_country_flag = ais_medals_enabled }
+		frame = 1
+		icon = "GFX_medal_icon_default"
+		cost = 10
+		unit_modifiers = {
+			supply_consumption_factor = -0.02
+			army_fuel_consumption_factor = -0.02
+		}
+		ship_modifiers = {
+			naval_supply_consumption_factor = -0.02
+			navy_fuel_consumption_factor = -0.02
+		}
+		officer_xp = 20
+	}
+
+	ais_breakthrough_merit = {
+		available = { has_country_flag = ais_medals_enabled }
+		frame = 2
+		icon = "GFX_medal_icon_default"
+		cost = 10
+		unit_modifiers = {
+			breakthrough_factor = 0.02
+			army_attack_factor = 0.01
+		}
+		ship_modifiers = {
+			naval_damage_factor = 0.015
+		}
+		officer_xp = 20
+	}
+
+	ais_defence_merit = {
+		available = { has_country_flag = ais_medals_enabled }
+		frame = 3
+		icon = "GFX_medal_icon_default"
+		cost = 10
+		unit_modifiers = {
+			army_defence_factor = 0.02
+			experience_loss_factor = -0.01
+		}
+		ship_modifiers = {
+			naval_defense_factor = 0.015
+		}
+		officer_xp = 20
+	}
+
+	ais_recon_merit = {
+		available = { has_country_flag = ais_medals_enabled }
+		frame = 4
+		icon = "GFX_medal_icon_default"
+		cost = 10
+		unit_modifiers = {
+			recon_factor = 0.02
+			max_dig_in = 1
+		}
+		ship_modifiers = {
+			naval_detection = 0.015
+		}
+		officer_xp = 20
+	}
+}

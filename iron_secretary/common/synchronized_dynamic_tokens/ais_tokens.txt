@@ -1,0 +1,5 @@
+# Used by building_level@anti_air_building in the air-support planner.
+anti_air_building
+
+# Used by building_level@ais_railway_engineering_project in the rail job reconciler.
+ais_railway_engineering_project

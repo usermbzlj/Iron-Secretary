@@ -1,0 +1,341 @@
+ais_secretary_category = {
+	ais_enable_secretary = {
+		icon = GFX_decision_generic_prepare_civil_war
+		visible = { NOT = { has_country_flag = ais_enabled } }
+		available = { always = yes }
+		fire_only_once = no
+		complete_effect = {
+			ais_clear_last_project_type = yes
+			# 2.1 migration: old saves can still carry the now-neutral 2.0 burden.
+			remove_ideas = ais_railway_project_burden
+			capital_scope = { set_variable = { ROOT.ais_last_project_state = THIS } }
+			set_variable = { ais_last_project_score = 0 }
+			set_variable = { ais_last_cycle_capacity = 0 }
+			set_variable = { ais_last_cycle_projects = 0 }
+			set_variable = { ais_last_cycle_states_evaluated = 0 }
+			set_variable = { ais_last_cycle_eligible_evaluations = 0 }
+			set_variable = { ais_last_cycle_best_score = 0 }
+			set_variable = { ais_last_cycle_min_score = 210 }
+			set_variable = { ais_parallel_railway_active = 0 }
+			set_variable = { ais_parallel_railway_limit = 2 }
+			set_variable = { ais_last_railway_projects_completed = 0 }
+			set_variable = { ais_last_railway_projects_cancelled = 0 }
+			set_variable = { ais_last_railway_projects_added = 0 }
+			set_country_flag = ais_enabled
+			set_country_flag = ais_trade_enabled
+			set_country_flag = ais_logistics_enabled
+			set_country_flag = ais_medals_enabled
+			set_country_flag = ais_air_enabled
+			set_country_flag = ais_industry_enabled
+			set_country_flag = ais_trade_buffer_standard
+			set_country_flag = ais_logistics_standard
+			add_ideas = ais_automated_honours_office
+			country_event = { id = ais.1 }
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_disable_secretary = {
+		fire_only_once = no
+		icon = GFX_decision_generic_army_support
+		visible = { has_country_flag = ais_enabled }
+		available = { always = yes }
+		complete_effect = {
+			ais_disable_all_modules = yes
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_run_now = {
+		fire_only_once = no
+		days_re_enable = 0
+		icon = GFX_decision_generic_operation
+		visible = { has_country_flag = ais_enabled }
+		# Re-running is safe: construction slots, project flags, capacity budgets and
+		# trade hysteresis make the cycle idempotent without an arbitrary timer.
+		available = { always = yes }
+		complete_effect = {
+			if = {
+				limit = { has_country_flag = ais_trade_enabled }
+				ais_run_trade_cycle = yes
+			}
+			if = {
+				limit = {
+					OR = {
+						has_country_flag = ais_logistics_enabled
+						has_country_flag = ais_air_enabled
+						has_country_flag = ais_industry_enabled
+					}
+				}
+				ais_run_construction_cycle = yes
+			}
+			country_event = { id = ais.2 }
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_show_status = {
+		fire_only_once = no
+		days_re_enable = 0
+		icon = GFX_decision_hol_exchange_intelligence_data
+		visible = { has_country_flag = ais_enabled }
+		available = { always = yes }
+		complete_effect = { country_event = { id = ais.3 } }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_enable_trade = {
+		fire_only_once = no
+		icon = GFX_decision_generic_industry
+		visible = {
+			has_country_flag = ais_enabled
+			NOT = { has_country_flag = ais_trade_enabled }
+		}
+		available = { always = yes }
+		complete_effect = { set_country_flag = ais_trade_enabled }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_disable_trade = {
+		fire_only_once = no
+		icon = GFX_decision_generic_industry
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_trade_enabled
+		}
+		available = { always = yes }
+		complete_effect = {
+			clr_country_flag = ais_trade_enabled
+			ais_clear_all_managed_imports = yes
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_trade_buffer_conservative = {
+		fire_only_once = no
+		icon = GFX_decision_steel
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_trade_enabled
+			NOT = { has_country_flag = ais_trade_buffer_conservative }
+		}
+		available = { always = yes }
+		complete_effect = {
+			clr_country_flag = ais_trade_buffer_standard
+			clr_country_flag = ais_trade_buffer_reserve
+			set_country_flag = ais_trade_buffer_conservative
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_trade_buffer_standard = {
+		fire_only_once = no
+		icon = GFX_decision_steel
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_trade_enabled
+			NOT = { has_country_flag = ais_trade_buffer_standard }
+		}
+		available = { always = yes }
+		complete_effect = {
+			clr_country_flag = ais_trade_buffer_conservative
+			clr_country_flag = ais_trade_buffer_reserve
+			set_country_flag = ais_trade_buffer_standard
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_trade_buffer_reserve = {
+		fire_only_once = no
+		icon = GFX_decision_steel
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_trade_enabled
+			NOT = { has_country_flag = ais_trade_buffer_reserve }
+		}
+		available = { always = yes }
+		complete_effect = {
+			clr_country_flag = ais_trade_buffer_conservative
+			clr_country_flag = ais_trade_buffer_standard
+			set_country_flag = ais_trade_buffer_reserve
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_enable_logistics = {
+		fire_only_once = no
+		icon = GFX_decision_generic_construction
+		visible = {
+			has_country_flag = ais_enabled
+			NOT = { has_country_flag = ais_logistics_enabled }
+		}
+		available = { always = yes }
+		complete_effect = { set_country_flag = ais_logistics_enabled }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_disable_logistics = {
+		fire_only_once = no
+		icon = GFX_decision_generic_construction
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_logistics_enabled
+		}
+		available = { always = yes }
+		complete_effect = { clr_country_flag = ais_logistics_enabled }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_logistics_cautious = {
+		fire_only_once = no
+		icon = GFX_decision_generic_construction
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_logistics_enabled
+			NOT = { has_country_flag = ais_logistics_cautious }
+		}
+		available = { always = yes }
+		complete_effect = {
+			clr_country_flag = ais_logistics_standard
+			clr_country_flag = ais_logistics_aggressive
+			set_country_flag = ais_logistics_cautious
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_logistics_standard = {
+		fire_only_once = no
+		icon = GFX_decision_generic_construction
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_logistics_enabled
+			NOT = { has_country_flag = ais_logistics_standard }
+		}
+		available = { always = yes }
+		complete_effect = {
+			clr_country_flag = ais_logistics_cautious
+			clr_country_flag = ais_logistics_aggressive
+			set_country_flag = ais_logistics_standard
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_logistics_aggressive = {
+		fire_only_once = no
+		icon = GFX_decision_generic_construction
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_logistics_enabled
+			NOT = { has_country_flag = ais_logistics_aggressive }
+		}
+		available = { always = yes }
+		complete_effect = {
+			clr_country_flag = ais_logistics_cautious
+			clr_country_flag = ais_logistics_standard
+			set_country_flag = ais_logistics_aggressive
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_enable_medals = {
+		fire_only_once = no
+		icon = GFX_decision_generic_army_support
+		visible = {
+			has_country_flag = ais_enabled
+			NOT = { has_country_flag = ais_medals_enabled }
+		}
+		available = { always = yes }
+		complete_effect = {
+			set_country_flag = ais_medals_enabled
+			add_ideas = ais_automated_honours_office
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_disable_medals = {
+		fire_only_once = no
+		icon = GFX_decision_generic_army_support
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_medals_enabled
+		}
+		available = { always = yes }
+		complete_effect = {
+			clr_country_flag = ais_medals_enabled
+			remove_ideas = ais_automated_honours_office
+		}
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_enable_air = {
+		fire_only_once = no
+		icon = GFX_decision_generic_air
+		visible = {
+			has_country_flag = ais_enabled
+			NOT = { has_country_flag = ais_air_enabled }
+		}
+		available = { always = yes }
+		complete_effect = { set_country_flag = ais_air_enabled }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_disable_air = {
+		fire_only_once = no
+		icon = GFX_decision_generic_air
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_air_enabled
+		}
+		available = { always = yes }
+		complete_effect = { clr_country_flag = ais_air_enabled }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_enable_industry = {
+		fire_only_once = no
+		icon = GFX_decision_generic_industry
+		visible = {
+			has_country_flag = ais_enabled
+			NOT = { has_country_flag = ais_industry_enabled }
+		}
+		available = { always = yes }
+		complete_effect = { set_country_flag = ais_industry_enabled }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_disable_industry = {
+		fire_only_once = no
+		icon = GFX_decision_generic_industry
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_industry_enabled
+		}
+		available = { always = yes }
+		complete_effect = { clr_country_flag = ais_industry_enabled }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_enable_reports = {
+		fire_only_once = no
+		icon = GFX_decision_hol_exchange_intelligence_data
+		visible = {
+			has_country_flag = ais_enabled
+			NOT = { has_country_flag = ais_reports_enabled }
+		}
+		available = { always = yes }
+		complete_effect = { set_country_flag = ais_reports_enabled }
+		ai_will_do = { factor = 0 }
+	}
+
+	ais_disable_reports = {
+		fire_only_once = no
+		icon = GFX_decision_hol_exchange_intelligence_data
+		visible = {
+			has_country_flag = ais_enabled
+			has_country_flag = ais_reports_enabled
+		}
+		available = { always = yes }
+		complete_effect = { clr_country_flag = ais_reports_enabled }
+		ai_will_do = { factor = 0 }
+	}
+}

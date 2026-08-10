@@ -1,0 +1,46 @@
+on_actions = {
+	on_weekly = {
+		effect = {
+			if = {
+				limit = {
+					is_ai = no
+					has_country_flag = ais_enabled
+				}
+				if = {
+					limit = { has_country_flag = ais_trade_enabled }
+					ais_run_trade_cycle = yes
+				}
+			}
+		}
+	}
+
+	on_monthly = {
+		effect = {
+			if = {
+				limit = {
+					is_ai = no
+					OR = {
+						has_country_flag = ais_enabled
+						any_owned_state = { has_state_flag = ais_railway_project_active }
+					}
+				}
+				if = {
+					limit = {
+						OR = {
+							has_country_flag = ais_logistics_enabled
+							has_country_flag = ais_air_enabled
+							has_country_flag = ais_industry_enabled
+						}
+					}
+					ais_run_construction_cycle = yes
+				}
+				else_if = {
+					# Finish or release queued rail jobs even after the user disables automation.
+					limit = { any_owned_state = { has_state_flag = ais_railway_project_active } }
+					capital_scope = { set_temp_variable = { ROOT.ais_capital_state = THIS } }
+					ais_reconcile_parallel_railway_projects = yes
+				}
+			}
+		}
+	}
+}
