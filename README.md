@@ -72,6 +72,8 @@
 
 双击 `UNINSTALL.bat`，按提示输入大写的 `YES` 确认（输入别的内容会取消，什么都不删）。确认后只会删除 `mod\iron_secretary` 和 `mod\iron_secretary.mod`。安装器留下的带时间戳备份不会自动删除。
 
+存档还要继续玩的话，卸载前先在游戏里点 **撤销智能秘书授权**，让它清理自己记录的进口路线，再保存并退出。已经排队的建筑、已铺好的铁路和已授予的勋章属于存档内容，删除 MOD 不会让它们回滚。详见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)。
+
 ## 故障排查
 
 - **启动器中看不到**：重新运行 `INSTALL.bat`，然后完全退出并重开 Paradox Launcher。
@@ -121,7 +123,7 @@ powershell -ExecutionPolicy Bypass -File tools\test_construction_policy.ps1
 | 2.0 的建设总监为什么重写（历史记录） | [docs/CONSTRUCTION_AUDIT_2.0.md](docs/CONSTRUCTION_AUDIT_2.0.md) |
 | 动手前参考过哪些同类 MOD | [docs/RESEARCH.md](docs/RESEARCH.md) |
 | 各版本改了什么 | [CHANGELOG.md](CHANGELOG.md) |
-| 发行包文件校验值 | [MANIFEST.sha256.txt](MANIFEST.sha256.txt) |
+| 仓库里每个文件的 SHA-256 校验值 | [MANIFEST.sha256.txt](MANIFEST.sha256.txt) |
 
 ---
 
