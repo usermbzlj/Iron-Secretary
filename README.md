@@ -70,7 +70,7 @@
 
 ## 卸载
 
-双击 `UNINSTALL.bat`，确认后只会删除 `mod\iron_secretary` 和 `mod\iron_secretary.mod`。安装器留下的带时间戳备份不会自动删除。
+双击 `UNINSTALL.bat`，按提示输入大写的 `YES` 确认（输入别的内容会取消，什么都不删）。确认后只会删除 `mod\iron_secretary` 和 `mod\iron_secretary.mod`。安装器留下的带时间戳备份不会自动删除。
 
 ## 故障排查
 
@@ -97,14 +97,31 @@ VERIFY.bat                   一键运行静态验证
 ## 开发与验证
 
 ```powershell
-# 静态结构、本地化与关键契约验证（需要本机安装 HOI4，可用 -GameRoot 指定游戏目录）
+# 静态结构、本地化与关键契约验证
 .\VERIFY.bat
+
+# 游戏不在默认位置时，直接运行验证器并指定游戏目录
+powershell -ExecutionPolicy Bypass -File tools\validate_mod.ps1 -GameRoot "<游戏安装目录>"
 
 # 建设策略契约测试（56 项，纯文本检查，不需要游戏）
 powershell -ExecutionPolicy Bypass -File tools\test_construction_policy.ps1
 ```
 
-交付结论见 [ACCEPTANCE-SUMMARY.md](ACCEPTANCE-SUMMARY.md)；完整技术细节见 [docs/TECHNICAL.md](docs/TECHNICAL.md)、[docs/CONSTRUCTION_AUDIT_2.1.md](docs/CONSTRUCTION_AUDIT_2.1.md)、[docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) 与 [docs/VERIFICATION.md](docs/VERIFICATION.md)；版本历史见 [CHANGELOG.md](CHANGELOG.md)；发行包完整性校验值见 [MANIFEST.sha256.txt](MANIFEST.sha256.txt)。
+验证器默认到 `D:\SteamLibrary\steamapps\common\Hearts of Iron IV` 找游戏。找不到时不会报错，只是跳过“对照游戏自带接口文档和图标”这部分检查，其余照常进行。`VERIFY.bat` 不接收参数，要换游戏目录请用上面第二条命令。
+
+## 文档在哪
+
+| 想知道什么 | 看哪份 |
+|---|---|
+| 这一版能不能放心用、验收结论 | [ACCEPTANCE-SUMMARY.md](ACCEPTANCE-SUMMARY.md) |
+| 验收是怎么做的、实机运行记录 | [docs/VERIFICATION.md](docs/VERIFICATION.md)，日志摘录在 [docs/evidence/](docs/evidence/) |
+| 和其他 MOD、DLC 是否兼容，对性能的影响 | [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) |
+| 各模块内部怎么运作 | [docs/TECHNICAL.md](docs/TECHNICAL.md) |
+| 2.1 的铁路为什么这样设计 | [docs/CONSTRUCTION_AUDIT_2.1.md](docs/CONSTRUCTION_AUDIT_2.1.md) |
+| 2.0 的建设总监为什么重写（历史记录） | [docs/CONSTRUCTION_AUDIT_2.0.md](docs/CONSTRUCTION_AUDIT_2.0.md) |
+| 动手前参考过哪些同类 MOD | [docs/RESEARCH.md](docs/RESEARCH.md) |
+| 各版本改了什么 | [CHANGELOG.md](CHANGELOG.md) |
+| 发行包文件校验值 | [MANIFEST.sha256.txt](MANIFEST.sha256.txt) |
 
 ---
 
